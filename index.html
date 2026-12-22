@@ -656,14 +656,22 @@
 
     <div class="mantra-audio">
       <div class="entrain-row">
-        <label>🔔 敲缽</label>
+        <label>🔔 敲缽（計數提示）</label>
         <label class="tog-label" style="margin:0;margin-left:auto">
           <input type="checkbox" id="bowlToggle" /><span class="tog-pill"></span>
         </label>
       </div>
-      <div class="vol-row"><span>缽音量</span><input type="range" id="bowlVol" min="0" max="100" value="35" /><span id="bowlVolVal">35%</span></div>
+      <div class="vol-row"><span>敲缽音量</span><input type="range" id="bowlVol" min="0" max="100" value="35" /><span id="bowlVolVal">35%</span></div>
       <div class="entrain-row">
-        <label>🕉️ 嗡聲（背景）</label>
+        <label>🎵 頌缽（持續背景）</label>
+        <label class="tog-label" style="margin:0;margin-left:auto">
+          <input type="checkbox" id="bowlDroneToggle" /><span class="tog-pill"></span>
+        </label>
+      </div>
+      <div class="vol-row"><span>頌缽音量</span><input type="range" id="bowlDroneVol" min="0" max="100" value="30" /><span id="bowlDroneVolVal">30%</span></div>
+      <p class="mantra-hint" style="margin:0">「頌缽（持續背景）」會持續輕響，切換模式或頁面仍會繼續，要停請回此處關閉。</p>
+      <div class="entrain-row">
+        <label>🕉️ 嗡聲（持咒時）</label>
         <label class="tog-label" style="margin:0;margin-left:auto">
           <input type="checkbox" id="omToggle" /><span class="tog-pill"></span>
         </label>
@@ -2010,6 +2018,9 @@
   const bowlToggle = document.getElementById('bowlToggle');
   const bowlVol    = document.getElementById('bowlVol');
   const bowlVolVal = document.getElementById('bowlVolVal');
+  const bowlDroneToggle = document.getElementById('bowlDroneToggle');
+  const bowlDroneVol    = document.getElementById('bowlDroneVol');
+  const bowlDroneVolVal = document.getElementById('bowlDroneVolVal');
   const omToggle   = document.getElementById('omToggle');
   const omVol      = document.getElementById('omVol');
   const omVolVal   = document.getElementById('omVolVal');
@@ -2121,6 +2132,60 @@
     if (ctx.state === 'running') ring(); else ctx.resume().then(ring).catch(() => {});
   }
 
+  // ── 持續頌缽背景音: sustained bowl partials, detuned pairs for shimmer, slow swell.
+  //    Standalone — keeps playing across modes/pages until its toggle is turned off. ──
+  let bowlDroneNodes = null;
+  function bowlDroneTarget() { return bowlDroneVol.value / 100 * 0.4; }
+  function startBowlDrone() {
+    if (bowlDroneNodes) return;
+    const ctx = getAudioCtx();
+    const begin = () => {
+      if (bowlDroneNodes || ctx.state !== 'running') return;
+      const t = ctx.currentTime;
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.linearRampToValueAtTime(Math.max(0.0001, bowlDroneTarget()), t + 2.5); // slow fade in
+      out.connect(masterBus);
+      const swell = ctx.createGain(); swell.gain.setValueAtTime(1, t); swell.connect(out);
+      const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.setValueAtTime(0.07, t);
+      const lfoG = ctx.createGain(); lfoG.gain.setValueAtTime(0.2, t);   // breathing swell
+      lfo.connect(lfoG); lfoG.connect(swell.gain); lfo.start(t);
+      const base = 240, specs = [[1, 0.5], [2.76, 0.16], [5.4, 0.06]];   // ratio, gain (higher = softer)
+      const oscs = [];
+      specs.forEach(([r, g]) => {
+        [-0.3, 0.3].forEach(det => {                                     // detuned pair → slow shimmer
+          const o = ctx.createOscillator(), og = ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(base * r + det, t); og.gain.setValueAtTime(g / 2, t);
+          o.connect(og); og.connect(swell); o.start(t); oscs.push(o);
+        });
+      });
+      bowlDroneNodes = { out, lfo, oscs };
+    };
+    if (ctx.state === 'running') begin(); else ctx.resume().then(begin).catch(() => {});
+  }
+  function stopBowlDrone() {
+    if (!bowlDroneNodes) return;
+    const n = bowlDroneNodes; bowlDroneNodes = null;
+    try {
+      const ctx = getAudioCtx(), t = ctx.currentTime;
+      n.out.gain.cancelScheduledValues(t);
+      n.out.gain.setValueAtTime(Math.max(0.0001, n.out.gain.value), t);
+      n.out.gain.linearRampToValueAtTime(0.0001, t + 2.5);  // slow fade out
+      const stopAt = t + 2.6;
+      n.oscs.forEach(o => { try { o.stop(stopAt); } catch(e) {} });
+      try { n.lfo.stop(stopAt); } catch(e) {}
+      setTimeout(() => { try { n.out.disconnect(); } catch(e) {} }, 2800);
+    } catch(e) {}
+  }
+  function updateBowlDroneVol() {
+    if (!bowlDroneNodes) return;
+    try {
+      const ctx = getAudioCtx(), g = bowlDroneNodes.out.gain, t = ctx.currentTime;
+      g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(Math.max(0.0001, bowlDroneTarget()), t + 0.3);  // ramp, never direct
+    } catch(e) {}
+  }
+
   // ── Counter ──
   function mantraUpdate() {
     mantraNumEl.textContent = mantraCount;
@@ -2157,6 +2222,8 @@
   mantraSelect.addEventListener('change', mantraRenderInfo);
   bowlToggle.addEventListener('change', () => { if (bowlToggle.checked) getAudioCtx(); });
   bowlVol.addEventListener('input', () => { bowlVolVal.textContent = bowlVol.value + '%'; });
+  bowlDroneToggle.addEventListener('change', () => { getAudioCtx(); if (bowlDroneToggle.checked) startBowlDrone(); else stopBowlDrone(); });
+  bowlDroneVol.addEventListener('input', () => { bowlDroneVolVal.textContent = bowlDroneVol.value + '%'; updateBowlDroneVol(); });
   omToggle.addEventListener('change', () => { getAudioCtx(); syncOm(); });
   omVol.addEventListener('input', () => { omVolVal.textContent = omVol.value + '%'; updateOmVol(); });
 
