@@ -326,6 +326,15 @@
     .mantra-round { font-size: 0.75rem; color: var(--hold); }
     .mantra-hint { font-size: 0.75rem; color: var(--muted); text-align: center; max-width: 300px; line-height: 1.6; }
     .mantra-audio { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .mantra-card { width: 100%; max-width: 340px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+    .mantra-chant { font-size: 1.15rem; font-weight: 600; color: var(--text); line-height: 1.6; letter-spacing: 0.02em; }
+    .mantra-latin { font-size: 0.82rem; color: var(--accent); font-style: italic; }
+    .mantra-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
+    .mantra-good { font-size: 0.75rem; color: var(--muted); line-height: 1.6; }
+    .mantra-good b { color: var(--hold); }
+    .mantra-today { font-size: 0.85rem; color: var(--muted); }
+    .mantra-today b { color: var(--hold); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .mantra-done { font-size: 1.05rem; font-weight: 700; color: var(--exhale); min-height: 1.3em; }
   </style>
 </head>
 <body class="idle">
@@ -404,6 +413,7 @@
     <option value="morning">🌅 早晨啟動</option>
     <option value="daily">💓 日常調節</option>
     <option value="observe_intro">🧘 觀呼吸入門</option>
+    <option value="mantra_sc">📿 持咒</option>
   </select>
 
   <p class="scenario-hint" id="scenarioHint"></p>
@@ -614,9 +624,23 @@
 
   <!-- ── 持咒 Mantra View ── -->
   <div class="view" id="viewMantra" style="display:none">
+    <select class="mode-select" id="mantraSelect">
+      <option value="tara">綠度母心咒 · 廣增善緣</option>
+      <option value="guru">蓮師心咒 · 累積人緣</option>
+      <option value="akasha">虛空藏菩薩心咒 · 福德提拔</option>
+    </select>
+
+    <div class="mantra-card">
+      <div class="mantra-chant" id="mantraChant"></div>
+      <div class="mantra-latin" id="mantraLatin"></div>
+      <div class="mantra-desc" id="mantraDesc"></div>
+      <div class="mantra-good" id="mantraGood"></div>
+    </div>
+
     <div class="obs-duration" id="mantraTarget">
-      <button class="obs-dur-btn" data-target="27">27 遍</button>
-      <button class="obs-dur-btn" data-target="54">54 遍</button>
+      <button class="obs-dur-btn" data-target="21">21 遍</button>
+      <button class="obs-dur-btn" data-target="49">49 遍</button>
+      <button class="obs-dur-btn" data-target="100">100 遍</button>
       <button class="obs-dur-btn active" data-target="108">108 遍</button>
       <button class="obs-dur-btn" data-target="0">自由</button>
     </div>
@@ -626,13 +650,15 @@
       <div class="mantra-of" id="mantraOf">/ 108 遍</div>
       <div class="mantra-round" id="mantraRound">本輪 0 / 27</div>
     </div>
-    <p class="mantra-hint">輕觸圓圈計數（只震動、不出聲）。每 27 遍與圓滿時，頌缽輕響一聲。</p>
+    <div class="mantra-done" id="mantraDone"></div>
+    <div class="mantra-today">今日累計：<b id="mantraToday">0</b> 遍</div>
+    <p class="mantra-hint">輕觸圓圈計數，每遍輕震動一下（受震動開關控制）。達標時長震動並顯示完成。</p>
 
     <div class="mantra-audio">
       <div class="entrain-row">
         <label>🔔 敲缽</label>
         <label class="tog-label" style="margin:0;margin-left:auto">
-          <input type="checkbox" id="bowlToggle" checked /><span class="tog-pill"></span>
+          <input type="checkbox" id="bowlToggle" /><span class="tog-pill"></span>
         </label>
       </div>
       <div class="vol-row"><span>缽音量</span><input type="range" id="bowlVol" min="0" max="100" value="35" /><span id="bowlVolVal">35%</span></div>
@@ -646,7 +672,7 @@
     </div>
 
     <div class="controls">
-      <button class="btn" id="mantraResetBtn">重置</button>
+      <button class="btn" id="mantraResetBtn">歸零</button>
     </div>
   </div>
 
@@ -803,6 +829,7 @@
     morning:  { mode: 'box', cycles: 4, hint: '喚醒身心，為今天設定穩定的基調', icon: '🌅', title: '早晨啟動完成', msg: '身心已醒來，今天有個好的開始。\n帶著這份穩定迎接新的一天。' },
     daily:    { mode: 'coherent', cycles: 10, hint: '吸氣 5 秒、屏氣 5 秒、呼氣 5 秒，均勻節奏改善自律神經平衡，提升心跳變異率', icon: '💓', title: '日常調節完成', msg: '心律已進入共振狀態。\n持之以恆，自律神經將逐漸趨於平衡。' },
     observe_intro: { mode: 'observe', obsMin: 10, cycles: 0, hint: '不控制呼吸，只是觀察，培養內在的覺知力', icon: '🧘', title: '觀呼吸完成', msg: '你剛剛練習了純粹的覺察。\n把這份觀照帶進日常的每一次呼吸。' },
+    mantra_sc: { mode: 'mantra', cycles: 0, hint: '選一個咒語，輕觸圓圈計數', icon: '📿', title: '持咒完成', msg: '' },
   };
 
   // ─── Standard breathing modes ─────────────────────────────────────────────
@@ -978,7 +1005,9 @@
       if (SCENARIOS[currentScenario].mode && SCENARIOS[currentScenario].mode !== 'mantra') {
         scenarioSelect.value = 'free'; currentScenario = 'free'; scenarioHint.textContent = '';
       }
+      mantraRenderInfo();
       mantraReset();
+      acquireWakeLock();   // screen stays on during 持咒
       syncOm();
     }
     setBodyPhase('idle');
@@ -1148,9 +1177,12 @@
 
   // ─── WakeLock ─────────────────────────────────────────────────────────────
   let wakeLock = null;
+  let wakeLockPending = false;
   async function acquireWakeLock() {
-    if (!('wakeLock' in navigator)) return;
+    if (!('wakeLock' in navigator) || wakeLock || wakeLockPending) return; // don't stack locks
+    wakeLockPending = true;
     try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch(e) {}
+    wakeLockPending = false;
   }
   function releaseWakeLock() { if (wakeLock) { wakeLock.release(); wakeLock = null; } }
 
@@ -1333,6 +1365,11 @@
     if (sc.mode === 'observe') {
       if (currentMode !== 'observe') switchMode('observe');
       if (sc.obsMin != null) obsSetDuration(sc.obsMin);
+      cycleGoalEl.textContent = '';
+      return;
+    }
+    if (sc.mode === 'mantra') {
+      if (currentMode !== 'mantra') switchMode('mantra');
       cycleGoalEl.textContent = '';
       return;
     }
@@ -1976,6 +2013,34 @@
   const omToggle   = document.getElementById('omToggle');
   const omVol      = document.getElementById('omVol');
   const omVolVal   = document.getElementById('omVolVal');
+  const mantraSelect = document.getElementById('mantraSelect');
+  const mantraChantEl = document.getElementById('mantraChant');
+  const mantraLatinEl = document.getElementById('mantraLatin');
+  const mantraDescEl  = document.getElementById('mantraDesc');
+  const mantraGoodEl  = document.getElementById('mantraGood');
+  const mantraTodayEl = document.getElementById('mantraToday');
+  const mantraDoneEl  = document.getElementById('mantraDone');
+
+  const MANTRAS = {
+    tara:   { chant: '嗡 達咧 都達咧 都咧 梭哈', latin: 'Om Tare Tuttare Ture Soha', desc: '綠度母心咒。相傳誠心持誦，能廣增善緣。', good: '剛到新環境、想拓展人脈與合作機會' },
+    guru:   { chant: '嗡 阿 吽 班雜 咕嚕 貝瑪 悉地 吽', latin: 'Om Ah Hung Benza Guru Pema Siddhi Hung', desc: '蓮師心咒。相傳每日不間斷念誦一百遍，能增長人緣。', good: '想讓人際關係穩定加分' },
+    akasha: { chant: '南無 阿迦捨 揭婆耶 唵 阿唎 迦麼唎 慕唎 莎嚩訶', latin: 'Namo Akasagarbhaya Om Arya Kamari Mauli Svaha', desc: '虛空藏菩薩心咒。出自《虛空藏菩薩能滿諸願最勝心陀羅尼》。', good: '想被看見、等待升遷或合作機會' },
+  };
+  // Daily cumulative count persisted per date.
+  const LS_MANTRA = 'breathing_mantra';
+  function loadMantraDaily() { try { return JSON.parse(localStorage.getItem(LS_MANTRA) || '{}'); } catch(e) { return {}; } }
+  function mantraTodayTotal() { return loadMantraDaily()[todayStr()] || 0; }
+  function mantraAddToday(n) {
+    const d = loadMantraDaily(); d[todayStr()] = (d[todayStr()] || 0) + n;
+    try { localStorage.setItem(LS_MANTRA, JSON.stringify(d)); } catch(e) {}
+  }
+  function mantraRenderInfo() {
+    const m = MANTRAS[mantraSelect.value] || MANTRAS.tara;
+    mantraChantEl.textContent = m.chant;
+    mantraLatinEl.textContent = m.latin;
+    mantraDescEl.textContent  = m.desc;
+    mantraGoodEl.innerHTML    = '<b>適合：</b>' + m.good;
+  }
 
   function isPracticePageActive() { return document.getElementById('pagePractice').classList.contains('active'); }
 
@@ -2061,27 +2126,35 @@
     mantraNumEl.textContent = mantraCount;
     mantraOfEl.textContent  = mantraTargetN > 0 ? ('/ ' + mantraTargetN + ' 遍') : '自由計數';
     mantraRoundEl.textContent = '本輪 ' + (mantraCount % MANTRA_ROUND) + ' / ' + MANTRA_ROUND;
+    mantraTodayEl.textContent = mantraTodayTotal();
   }
   function mantraSetTarget(n) {
     mantraTargetN = n;
     mantraTargetBtns.forEach(b => b.classList.toggle('active', +b.dataset.target === n));
+    mantraDoneEl.textContent = '';
     mantraUpdate();
   }
-  function mantraReset() { mantraCount = 0; mantraUpdate(); }
+  function mantraReset() { mantraCount = 0; mantraDoneEl.textContent = ''; mantraUpdate(); } // 歸零 (current round only; today total persists)
   function mantraTap() {
-    getAudioCtx();                       // prime/resume audio inside this user gesture
+    getAudioCtx();                       // prime/resume audio inside this user gesture (for optional bowl)
+    acquireWakeLock();                   // keep the screen on while counting
+    if (mantraCount === mantraTargetN) mantraDoneEl.textContent = ''; // starting a fresh round past 完成
     mantraCount++;
-    doVibrate([30]);                     // each count: vibrate only, no sound
+    mantraAddToday(1);                   // daily cumulative, saved to localStorage
+    doVibrate([50]);                     // each count: gentle 50ms buzz (honours 震動 toggle)
     mantraUpdate();
     if (mantraTargetN > 0 && mantraCount === mantraTargetN) {
-      strikeBowl(); doVibrate([100, 80, 200]);          // 圓滿 — one bowl strike
+      doVibrate([500]);                  // 圓滿 — one long buzz
+      mantraDoneEl.textContent = '✨ 完成';
+      strikeBowl();
     } else if (mantraCount % MANTRA_ROUND === 0) {
-      strikeBowl();                                     // every 27 遍 — one bowl strike
+      strikeBowl();                      // every 27 遍 — gentle bowl marker (if 敲缽 on)
     }
   }
   mantraTapEl.addEventListener('click', mantraTap);
   mantraResetBtn.addEventListener('click', mantraReset);
   mantraTargetBtns.forEach(b => b.addEventListener('click', () => mantraSetTarget(+b.dataset.target)));
+  mantraSelect.addEventListener('change', mantraRenderInfo);
   bowlToggle.addEventListener('change', () => { if (bowlToggle.checked) getAudioCtx(); });
   bowlVol.addEventListener('input', () => { bowlVolVal.textContent = bowlVol.value + '%'; });
   omToggle.addEventListener('change', () => { getAudioCtx(); syncOm(); });
