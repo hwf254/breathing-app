@@ -310,6 +310,22 @@
       opacity: 0; transition: opacity 0.8s ease; padding: 0 8px;
     }
     .obs-prompt.show { opacity: 1; }
+
+    /* ── 持咒 Mantra ── */
+    .mantra-tap {
+      position: relative; width: min(64vw, 240px); height: min(64vw, 240px);
+      border-radius: 50%; border: 1px solid var(--hold);
+      background: radial-gradient(circle at 38% 35%, rgba(163,113,247,0.28), rgba(163,113,247,0.06) 65%);
+      box-shadow: 0 0 40px rgba(163,113,247,0.22), 0 0 0 1px rgba(163,113,247,0.18);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; transition: transform 0.08s;
+    }
+    .mantra-tap:active { transform: scale(0.96); }
+    .mantra-num { font-size: 3.4rem; font-weight: 700; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+    .mantra-of { font-size: 0.9rem; color: var(--muted); }
+    .mantra-round { font-size: 0.75rem; color: var(--hold); }
+    .mantra-hint { font-size: 0.75rem; color: var(--muted); text-align: center; max-width: 300px; line-height: 1.6; }
+    .mantra-audio { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
   </style>
 </head>
 <body class="idle">
@@ -399,6 +415,7 @@
     <option value="111">111 呼吸法</option>
     <option value="wimhof">🧊 冰人呼吸</option>
     <option value="observe">🧘 觀呼吸</option>
+    <option value="mantra">🪷 持咒</option>
   </select>
 
   <!-- ── Standard View (478, box) ── -->
@@ -595,6 +612,44 @@
     </div>
   </div>
 
+  <!-- ── 持咒 Mantra View ── -->
+  <div class="view" id="viewMantra" style="display:none">
+    <div class="obs-duration" id="mantraTarget">
+      <button class="obs-dur-btn" data-target="27">27 遍</button>
+      <button class="obs-dur-btn" data-target="54">54 遍</button>
+      <button class="obs-dur-btn active" data-target="108">108 遍</button>
+      <button class="obs-dur-btn" data-target="0">自由</button>
+    </div>
+
+    <div class="mantra-tap" id="mantraTap">
+      <div class="mantra-num" id="mantraNum">0</div>
+      <div class="mantra-of" id="mantraOf">/ 108 遍</div>
+      <div class="mantra-round" id="mantraRound">本輪 0 / 27</div>
+    </div>
+    <p class="mantra-hint">輕觸圓圈計數（只震動、不出聲）。每 27 遍與圓滿時，頌缽輕響一聲。</p>
+
+    <div class="mantra-audio">
+      <div class="entrain-row">
+        <label>🔔 敲缽</label>
+        <label class="tog-label" style="margin:0;margin-left:auto">
+          <input type="checkbox" id="bowlToggle" checked /><span class="tog-pill"></span>
+        </label>
+      </div>
+      <div class="vol-row"><span>缽音量</span><input type="range" id="bowlVol" min="0" max="100" value="35" /><span id="bowlVolVal">35%</span></div>
+      <div class="entrain-row">
+        <label>🕉️ 嗡聲（背景）</label>
+        <label class="tog-label" style="margin:0;margin-left:auto">
+          <input type="checkbox" id="omToggle" /><span class="tog-pill"></span>
+        </label>
+      </div>
+      <div class="vol-row"><span>嗡音量</span><input type="range" id="omVol" min="0" max="100" value="25" /><span id="omVolVal">25%</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="mantraResetBtn">重置</button>
+    </div>
+  </div>
+
   <p class="tip" id="tipText"></p>
 
   </div><!-- /pagePractice -->
@@ -614,6 +669,7 @@
         <option value="111">111 呼吸法</option>
         <option value="wimhof">冰人呼吸</option>
         <option value="observe">觀呼吸</option>
+        <option value="mantra">持咒</option>
         <option value="free">自由練習</option>
       </select>
     </div>
@@ -884,6 +940,7 @@
     view111.style.display      = name === '111'      ? 'flex' : 'none';
     viewWimhof.style.display   = name === 'wimhof'   ? 'flex' : 'none';
     viewObserve.style.display  = name === 'observe'  ? 'flex' : 'none';
+    viewMantra.style.display   = name === 'mantra'   ? 'flex' : 'none';
   }
 
   function switchMode(mode) {
@@ -915,6 +972,14 @@
         scenarioSelect.value = 'free'; currentScenario = 'free'; scenarioHint.textContent = '';
       }
       obsReset();
+    } else if (mode === 'mantra') {
+      showView('mantra');
+      tipText.textContent = '持咒：輕觸圓圈計數，每 27 遍與圓滿時頌缽輕響。可開啟「嗡聲」作為背景。';
+      if (SCENARIOS[currentScenario].mode && SCENARIOS[currentScenario].mode !== 'mantra') {
+        scenarioSelect.value = 'free'; currentScenario = 'free'; scenarioHint.textContent = '';
+      }
+      mantraReset();
+      syncOm();
     }
     setBodyPhase('idle');
   }
@@ -932,6 +997,8 @@
     if (obsTicker) { clearInterval(obsTicker); obsTicker = null; }
     obsRunning = false;
     clearTimeout(obsPromptTimer);
+    // Stop 持咒 background drone (fades out)
+    stopOm();
     releaseWakeLock();
     cancelEntrainRestart();
     stopEntrainment();
@@ -960,6 +1027,12 @@
       masterBus.attack.value = 0.003;
       masterBus.release.value = 0.25;
       masterBus.connect(audioCtx.destination);
+      // Auto-resume if the OS interrupts/suspends the context (e.g. a call, screen off).
+      audioCtx.addEventListener('statechange', () => {
+        if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
+          audioCtx.resume().catch(() => {});
+        }
+      });
     }
     if (audioCtx.state === 'suspended') audioCtx.resume(); // fire-and-forget within gesture
     return audioCtx;
@@ -1642,7 +1715,7 @@
   const LS_START   = 'breathing_course_start';
   const PRACTICE_LABELS = {
     '': '（未選擇）', coherent: '5-5-5 相干呼吸', '478': '4-7-8 呼吸法',
-    box: 'Box 4-4-4-4', '111': '111 呼吸法', wimhof: '冰人呼吸', free: '自由練習',
+    box: 'Box 4-4-4-4', '111': '111 呼吸法', wimhof: '冰人呼吸', observe: '觀呼吸', mantra: '持咒', free: '自由練習',
   };
 
   function loadRecords() { try { return JSON.parse(localStorage.getItem(LS_RECORDS) || '{}'); } catch(e) { return {}; } }
@@ -1682,6 +1755,7 @@
     navItems.forEach(n => n.classList.toggle('active', n.dataset.page === name));
     if (name === 'log') loadLogForm();
     if (name === 'progress') renderProgress();
+    syncOm(); // 嗡聲 only plays while the 持咒 page is showing
     window.scrollTo(0, 0);
   }
   navItems.forEach(n => n.addEventListener('click', () => showPage(n.dataset.page)));
@@ -1885,6 +1959,133 @@
     if (obsRunning) obsPause(); else obsStart();
   });
   obsResetBtn.addEventListener('click', obsReset);
+
+  // ─── 持咒 Mantra (counter + 頌缽 bowl + 嗡聲 om drone, all Web Audio) ────────
+  const MANTRA_ROUND = 27;
+  let mantraCount = 0, mantraTargetN = 108;
+  const viewMantra     = document.getElementById('viewMantra');
+  const mantraTapEl    = document.getElementById('mantraTap');
+  const mantraNumEl    = document.getElementById('mantraNum');
+  const mantraOfEl     = document.getElementById('mantraOf');
+  const mantraRoundEl  = document.getElementById('mantraRound');
+  const mantraResetBtn = document.getElementById('mantraResetBtn');
+  const mantraTargetBtns = document.querySelectorAll('#mantraTarget .obs-dur-btn');
+  const bowlToggle = document.getElementById('bowlToggle');
+  const bowlVol    = document.getElementById('bowlVol');
+  const bowlVolVal = document.getElementById('bowlVolVal');
+  const omToggle   = document.getElementById('omToggle');
+  const omVol      = document.getElementById('omVol');
+  const omVolVal   = document.getElementById('omVolVal');
+
+  function isPracticePageActive() { return document.getElementById('pagePractice').classList.contains('active'); }
+
+  // ── 嗡聲 om drone: 3 detuned sines (136.1Hz + octave + fifth), 0.1Hz amplitude swell ──
+  let omNodes = null;
+  function omTarget() { return omVol.value / 100 * 0.5; }
+  function startOm() {
+    if (omNodes) return;
+    const ctx = getAudioCtx();
+    const begin = () => {
+      if (omNodes || ctx.state !== 'running') return;  // only play when running
+      const t = ctx.currentTime;
+      const out = ctx.createGain();                     // fade + volume envelope (ramps only)
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.linearRampToValueAtTime(Math.max(0.0001, omTarget()), t + 2); // 2s fade in
+      out.connect(masterBus);
+      const swell = ctx.createGain(); swell.gain.setValueAtTime(1, t); swell.connect(out);
+      const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.setValueAtTime(0.1, t);
+      const lfoG = ctx.createGain(); lfoG.gain.setValueAtTime(0.15, t);  // swell ±0.15 around 1
+      lfo.connect(lfoG); lfoG.connect(swell.gain); lfo.start(t);
+      const specs = [[136.1, 0.6, 0], [272.2, 0.3, 0], [136.1 * 1.5, 0.18, 0.6]]; // base, octave, detuned fifth
+      const oscs = specs.map(([f, g, det]) => {
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(f + det, t); og.gain.setValueAtTime(g, t);
+        o.connect(og); og.connect(swell); o.start(t); return o;
+      });
+      omNodes = { out, lfo, oscs };
+    };
+    if (ctx.state === 'running') begin(); else ctx.resume().then(begin).catch(() => {});
+  }
+  function stopOm() {
+    if (!omNodes) return;
+    const n = omNodes; omNodes = null;
+    try {
+      const ctx = getAudioCtx(), t = ctx.currentTime;
+      n.out.gain.cancelScheduledValues(t);
+      n.out.gain.setValueAtTime(Math.max(0.0001, n.out.gain.value), t);
+      n.out.gain.linearRampToValueAtTime(0.0001, t + 2);  // 2s fade out
+      const stopAt = t + 2.1;
+      n.oscs.forEach(o => { try { o.stop(stopAt); } catch(e) {} });
+      try { n.lfo.stop(stopAt); } catch(e) {}
+      setTimeout(() => { try { n.out.disconnect(); } catch(e) {} }, 2300);
+    } catch(e) {}
+  }
+  function updateOmVol() {
+    if (!omNodes) return;
+    try {
+      const ctx = getAudioCtx(), g = omNodes.out.gain, t = ctx.currentTime;
+      g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(Math.max(0.0001, omTarget()), t + 0.3);  // ramp, never direct set
+    } catch(e) {}
+  }
+  function syncOm() {
+    if (currentMode === 'mantra' && isPracticePageActive() && omToggle.checked) startOm();
+    else stopOm();
+  }
+
+  // ── 頌缽 singing bowl: 3 inharmonic partials (1 : 2.76 : 5.4), fast attack, ~5s decay ──
+  function strikeBowl() {
+    if (!bowlToggle.checked) return;
+    const ctx = getAudioCtx();
+    const ring = () => {
+      if (ctx.state !== 'running') return;
+      const t = ctx.currentTime + 0.02;
+      const base = 320, ratios = [1, 2.76, 5.4], pg = [1, 0.5, 0.25], dec = [5, 4.2, 3.2];
+      const vol = bowlVol.value / 100 * 0.5;
+      ratios.forEach((r, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(base * r, t);
+        o.connect(g); g.connect(masterBus);
+        const peak = Math.max(0.0001, vol * pg[i]);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(peak, t + 0.01);      // fast attack
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dec[i]);  // long gentle decay
+        o.start(t); o.stop(t + dec[i] + 0.05);
+      });
+    };
+    if (ctx.state === 'running') ring(); else ctx.resume().then(ring).catch(() => {});
+  }
+
+  // ── Counter ──
+  function mantraUpdate() {
+    mantraNumEl.textContent = mantraCount;
+    mantraOfEl.textContent  = mantraTargetN > 0 ? ('/ ' + mantraTargetN + ' 遍') : '自由計數';
+    mantraRoundEl.textContent = '本輪 ' + (mantraCount % MANTRA_ROUND) + ' / ' + MANTRA_ROUND;
+  }
+  function mantraSetTarget(n) {
+    mantraTargetN = n;
+    mantraTargetBtns.forEach(b => b.classList.toggle('active', +b.dataset.target === n));
+    mantraUpdate();
+  }
+  function mantraReset() { mantraCount = 0; mantraUpdate(); }
+  function mantraTap() {
+    getAudioCtx();                       // prime/resume audio inside this user gesture
+    mantraCount++;
+    doVibrate([30]);                     // each count: vibrate only, no sound
+    mantraUpdate();
+    if (mantraTargetN > 0 && mantraCount === mantraTargetN) {
+      strikeBowl(); doVibrate([100, 80, 200]);          // 圓滿 — one bowl strike
+    } else if (mantraCount % MANTRA_ROUND === 0) {
+      strikeBowl();                                     // every 27 遍 — one bowl strike
+    }
+  }
+  mantraTapEl.addEventListener('click', mantraTap);
+  mantraResetBtn.addEventListener('click', mantraReset);
+  mantraTargetBtns.forEach(b => b.addEventListener('click', () => mantraSetTarget(+b.dataset.target)));
+  bowlToggle.addEventListener('change', () => { if (bowlToggle.checked) getAudioCtx(); });
+  bowlVol.addEventListener('input', () => { bowlVolVal.textContent = bowlVol.value + '%'; });
+  omToggle.addEventListener('change', () => { getAudioCtx(); syncOm(); });
+  omVol.addEventListener('input', () => { omVolVal.textContent = omVol.value + '%'; updateOmVol(); });
 
   // ─── Init ─────────────────────────────────────────────────────────────────
   buildPhaseStrip('478');
